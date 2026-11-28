@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Patologías del Pavimento Rígido · PCI con IA</title>
+  <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+
+  <!-- ===================== ENCABEZADO ===================== -->
+  <header class="encabezado">
+    <div class="contenedor encabezado__fila">
+      <div>
+        <p class="encabezado__institucion">SENATI Huánuco · Ingeniería de Software con IA</p>
+        <h1>Patologías del pavimento rígido con IA</h1>
+        <p class="encabezado__sub">Recortes de fotos de dron · Método PCI (ASTM D6433) · Modelos de Teachable Machine</p>
+      </div>
+      <div class="estados">
+        <div id="estado-patologia" class="chip chip--cargando" role="status">Patología: cargando…</div>
+        <div id="estado-severidad" class="chip chip--cargando" role="status">Severidad: cargando…</div>
+      </div>
+    </div>
+    <nav class="contenedor navegacion">
+      <a href="#diagnostico">1. Diagnóstico</a>
+      <a href="#inventario">2. Inventario</a>
+      <a href="#evaluacion">3. Evaluación losa 07</a>
+      <a href="#criterios">4. Criterios de severidad</a>
+    </nav>
+  </header>
+
+  <main class="contenedor">
+
+    <!-- Avisos (modelos faltantes, file://, sin internet…) -->
+    <div id="avisos"></div>
+
+    <!-- ===================== 1. DIAGNÓSTICO ===================== -->
+    <section id="diagnostico" class="seccion">
+      <h2 class="seccion__titulo"><span class="seccion__num">1</span> Diagnóstico de un recorte</h2>
+
+      <div class="rejilla-2">
+        <!-- Carga de imagen -->
+        <div class="tarjeta">
+          <h3>Imagen del recorte</h3>
+          <label class="zona-carga" for="archivoImagen">
+            <input type="file" id="archivoImagen" accept="image/*">
+            <span id="textoZonaCarga">Haz clic aquí para elegir un recorte (JPG o PNG)</span>
+          </label>
+          <div id="contenedorVista" class="vista-previa oculto">
+            <img id="vistaPrevia" alt="Recorte seleccionado">
+          </div>
+          <p id="nombreArchivo" class="texto-tenue"></p>
+          <p id="avisoLosa07" class="nota nota--alerta oculto">
+            Este archivo parece de la <strong>losa 07</strong>, que está reservada para la evaluación (sección 3).
+          </p>
+          <button id="btnPredecir" class="boton boton--primario" disabled>Predecir</button>
+        </div>
+
+        <!-- Resultados de los dos modelos -->
+        <div class="tarjeta">
+          <h3>Sugerencia de los modelos</h3>
+          <div id="resultadoVacio" class="vacio">Carga un recorte y pulsa <strong>Predecir</strong>.</div>
+          <div id="resultados" class="oculto">
+            <div class="panel-resultado" id="resultado-patologia"></div>
+            <div class="panel-resultado" id="resultado-severidad"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Formulario de revisión y registro -->
+      <form id="formRegistro" class="tarjeta formulario" novalidate>
+        <h3>Revisión del inspector y registro</h3>
+        <p class="nota" style="margin-top:-6px">Las sugerencias <strong>no se registran solas</strong>: confirma o corrige la patología y la severidad.</p>
+
+        <div class="rejilla-form">
+          <div class="campo">
+            <label for="codigo">Código del hallazgo</label>
+            <input type="text" id="codigo" readonly>
+          </div>
+          <div class="campo">
+            <label for="jiron">Jirón *</label>
+            <input type="text" id="jiron" placeholder="Ej. Jr. Dos de Mayo" required>
+          </div>
+          <div class="campo">
+            <label for="tramo">Tramo *</label>
+            <input type="text" id="tramo" placeholder="Ej. Cdra. 5 – Cdra. 6" required>
+          </div>
+          <div class="campo">
+            <label for="losa">Losa *</label>
+            <input type="text" id="losa" placeholder="Ej. L03" required>
+          </div>
+
+          <div class="campo campo--ancho">
+            <label for="sel-patologia">Patología confirmada *</label>
+            <select id="sel-patologia" required disabled>
+              <option value="">— Primero pulsa Predecir —</option>
+            </select>
+            <p id="nota-patologia" class="nota oculto"></p>
+          </div>
+          <div class="campo campo--ancho">
+            <label for="sel-severidad">Severidad confirmada *</label>
+            <select id="sel-severidad" required disabled>
+              <option value="">— Primero pulsa Predecir —</option>
+            </select>
+            <p id="nota-severidad" class="nota oculto"></p>
+          </div>
+
+          <!-- Acción recomendada: se calcula con la severidad CONFIRMADA -->
+          <div class="campo campo--completo">
+            <span class="campo__etiqueta">Acción recomendada (según la severidad confirmada)</span>
+            <div id="cajaAccion" class="caja-accion caja-accion--vacia">Elige la severidad para ver la acción.</div>
+          </div>
+
+          <div class="campo campo--completo">
+            <label for="descripcion">Descripción (texto sugerido, puedes editarlo)</label>
+            <textarea id="descripcion" rows="3"></textarea>
+          </div>
+        </div>
+        <div class="acciones">
+          <button type="submit" id="btnRegistrar" class="boton boton--exito" disabled>Confirmar y registrar</button>
+          <span id="mensajeRegistro" class="texto-tenue"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- ===================== 2. INVENTARIO ===================== -->
+    <section id="inventario" class="seccion">
+      <h2 class="seccion__titulo"><span class="seccion__num">2</span> Inventario de daños</h2>
+
+      <div class="tarjeta">
+        <h3>Conteo por patología y severidad</h3>
+        <div class="tabla-scroll">
+          <table class="tabla matriz" id="tablaConteo"></table>
+        </div>
+      </div>
+
+      <div class="tarjeta">
+        <div class="barra-herramientas">
+          <h3>Hallazgos registrados</h3>
+          <button id="btnExportar" class="boton boton--secundario">Exportar CSV</button>
+        </div>
+        <div class="tabla-scroll">
+          <table class="tabla">
+            <thead>
+              <tr>
+                <th>Foto</th>
+                <th>Código</th>
+                <th>Jirón</th>
+                <th>Tramo</th>
+                <th>Losa</th>
+                <th>Patología</th>
+                <th>Severidad</th>
+                <th>Acción recomendada</th>
+                <th>Descripción</th>
+                <th>Fecha</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="cuerpoInventario"></tbody>
+          </table>
+        </div>
+        <p id="inventarioVacio" class="vacio">Aún no hay hallazgos registrados.</p>
+      </div>
+    </section>
+
+    <!-- ===================== 3. EVALUACIÓN LOSA 07 ===================== -->
+    <section id="evaluacion" class="seccion">
+      <h2 class="seccion__titulo"><span class="seccion__num">3</span> Evaluación con la losa 07</h2>
+      <p class="texto-tenue">
+        Las fotos de la losa 07 <strong>no se usaron para entrenar</strong>. Las etiquetas reales se leen del nombre
+        del archivo, por ejemplo <code>L07_rotura_esquina_leve_01.jpg</code>, y puedes corregirlas en la tabla.
+      </p>
+
+      <div class="tarjeta">
+        <div class="barra-herramientas">
+          <label class="boton boton--secundario" for="archivosEval">
+            Agregar recortes de la losa 07
+            <input type="file" id="archivosEval" accept="image/*" multiple class="oculto">
+          </label>
+          <div class="grupo-botones">
+            <button id="btnEvaluar" class="boton boton--primario" disabled>Evaluar</button>
+            <button id="btnLimpiarEval" class="boton boton--fantasma" disabled>Limpiar</button>
+          </div>
+        </div>
+        <p id="progresoEval" class="texto-tenue"></p>
+
+        <div class="tabla-scroll">
+          <table class="tabla">
+            <thead>
+              <tr>
+                <th rowspan="2">Foto</th>
+                <th rowspan="2">Archivo</th>
+                <th colspan="3" class="th-grupo">Patología</th>
+                <th colspan="3" class="th-grupo">Severidad</th>
+              </tr>
+              <tr>
+                <th>Real</th><th>Predicho</th><th></th>
+                <th>Real</th><th>Predicho</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="cuerpoEval"></tbody>
+          </table>
+        </div>
+        <p id="evalVacio" class="vacio">Agrega recortes de la losa 07 para empezar.</p>
+        <label class="casilla oculto" id="filtroErroresCont">
+          <input type="checkbox" id="filtroErrores"> Mostrar solo imágenes con algún error
+        </label>
+      </div>
+
+      <!-- Métricas y matrices (se generan desde app.js) -->
+      <div id="resultadosEval"></div>
+    </section>
+
+    <!-- ===================== 4. CRITERIOS DE SEVERIDAD ===================== -->
+    <section id="criterios" class="seccion">
+      <h2 class="seccion__titulo"><span class="seccion__num">4</span> Criterios de severidad (PCI · ASTM D6433)</h2>
+      <div class="tarjeta">
+        <div class="rejilla-3">
+          <div class="criterio">
+            <h4>Grieta transversal <small>(grieta lineal)</small></h4>
+            <p><span class="punto punto--leve"></span><strong>Leve:</strong> sin sello y ancho menor a 13 mm, o sellada con sello en buen estado; sin escalonamiento.</p>
+            <p><span class="punto punto--moderado"></span><strong>Moderado:</strong> sin sello con ancho entre 13 y 51 mm, o cualquier grieta con escalonamiento menor a 10 mm.</p>
+            <p><span class="punto punto--grave"></span><strong>Grave:</strong> sin sello con ancho mayor a 51 mm, o cualquier grieta con escalonamiento mayor a 10 mm.</p>
+          </div>
+          <div class="criterio">
+            <h4>Rotura de esquina</h4>
+            <p><span class="punto punto--leve"></span><strong>Leve:</strong> la grieta es de severidad baja y la zona entre la grieta y las juntas no está agrietada (o lo está muy poco).</p>
+            <p><span class="punto punto--moderado"></span><strong>Moderado:</strong> la grieta es de severidad media y/o la zona de la esquina está moderadamente agrietada.</p>
+            <p><span class="punto punto--grave"></span><strong>Grave:</strong> la grieta es de severidad alta y/o la zona de la esquina está muy agrietada o fragmentada.</p>
+          </div>
+          <div class="criterio">
+            <h4>Despostillamiento de junta</h4>
+            <p><span class="punto punto--leve"></span><strong>Leve:</strong> los fragmentos están firmes (no se desprenden), o el daño es corto (menos de 0,6 m) con poco material faltante.</p>
+            <p><span class="punto punto--moderado"></span><strong>Moderado:</strong> fragmentos sueltos o faltantes en longitudes mayores a 0,6 m.</p>
+            <p><span class="punto punto--grave"></span><strong>Grave:</strong> faltan la mayoría de los fragmentos, el ancho supera los 102 mm y la longitud los 0,6 m.</p>
+          </div>
+        </div>
+        <p class="nota">Resumen simplificado para apoyar el etiquetado. Para el valor exacto de cada umbral, consulta la norma ASTM D6433.</p>
+        <div class="nota-pci">
+          El PCI completo requiere el área afectada por unidad de muestra y los valores deducidos; este sistema genera el
+          inventario de daños con severidad como insumo.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor">
+      La IA solo <strong>sugiere</strong>; la patología y la severidad finales las decide el inspector.
+      Datos guardados solo en este navegador (localStorage).
+    </div>
+  </footer>
+
+  <!-- Librerías por CDN. tfjs 1.7.4 es la versión con la que Teachable Machine exporta los modelos. -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.7.4/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
